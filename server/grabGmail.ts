@@ -1,5 +1,4 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { grabTextRows, maxPdfBytes, parseGrabRows } from '../src/features/grab/parseReport.js'
 
 const sender = 'no-reply@grab.com'
@@ -152,6 +151,12 @@ async function parseAttachment(name: string, data: string) {
   const bytes = Buffer.from(data, 'base64url')
   if (bytes.length > maxPdfBytes || !bytes.subarray(0, 5).equals(Buffer.from('%PDF-'))) return null
   const pdf = bytes.toString('base64')
+  const { DOMMatrix, ImageData, Path2D } = await import('@napi-rs/canvas')
+  const primitives = { DOMMatrix, ImageData, Path2D }
+  for (const [name, implementation] of Object.entries(primitives)) {
+    if (!(name in globalThis)) Object.defineProperty(globalThis, name, { value: implementation, configurable: true })
+  }
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const doc = getDocument({ data: Uint8Array.from(bytes), isEvalSupported: false, useSystemFonts: false })
   try {
     const document = await doc.promise

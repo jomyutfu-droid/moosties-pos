@@ -2,6 +2,9 @@
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
+  "functions": {
+    "api/grab-gmail.ts": { "includeFiles": "node_modules/{@napi-rs/canvas-linux-x64-gnu/**,pdfjs-dist/legacy/build/pdf.worker.mjs}" }
+  },
   "crons": [
     { "path": "/api/grab-gmail?action=cron", "schedule": "0 2 * * *" }
   ]
