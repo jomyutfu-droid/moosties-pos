@@ -30,12 +30,14 @@ begin
   set local role authenticated;
   v_first := public.submit_line_man_order(v_token,v_sale);
   v_second := public.submit_line_man_order(v_token,v_sale);
+  reset role;
   if v_first is distinct from v_second then raise exception 'retry receipt differs'; end if;
   if (select count(*) from public.orders where client_uuid = v_uuid) <> 1 then raise exception 'duplicate retry'; end if;
   if (select stock_qty from public.ingredients where id = v_ing) <> 80 then raise exception 'stock deducted twice'; end if;
   if (select count(*) from public.stock_movements where ingredient_id = v_ing) <> 1 then raise exception 'duplicate movement'; end if;
   if (select total from public.orders where client_uuid=v_uuid) <> 200.75 then raise exception 'satang lost'; end if;
   if (select count(*) from public.payments p join public.orders o on o.id=p.order_id where o.client_uuid=v_uuid and p.method='other' and p.amount=200.75) <> 1 then raise exception 'wrong payment'; end if;
+  set local role authenticated;
   v_rejected := false;
   begin
     perform public.submit_line_man_order(v_token,v_sale || jsonb_build_object('client_uuid',gen_random_uuid()));
@@ -71,16 +73,18 @@ begin
   exception when foreign_key_violation then v_rejected := true;
   end;
   if not v_rejected then raise exception 'missing ingredient accepted'; end if;
+  reset role;
   if exists(select 1 from public.orders where external_order_ref='QA-ATOMIC-FAIL' and branch_id=v_branch) then raise exception 'failed sale left an order'; end if;
   perform set_config('request.jwt.claim.sub','',true);
+  set local role authenticated;
   v_rejected := false;
   begin
     perform public.submit_line_man_order(v_token,v_sale);
   exception when raise_exception then v_rejected := true;
   end;
   if not v_rejected then raise exception 'missing auth accepted'; end if;
-  if (select stock_qty from public.ingredients where id = v_ing) <> 80 then raise exception 'rejection changed stock'; end if;
   reset role;
+  if (select stock_qty from public.ingredients where id = v_ing) <> 80 then raise exception 'rejection changed stock'; end if;
 end;
 $$;
 rollback;
