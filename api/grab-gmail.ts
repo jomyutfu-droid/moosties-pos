@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { timingSafeEqual } from 'node:crypto'
-import { appOrigin, disconnectGmail, finishOAuth, gmailConfigured, relativeDate, startOAuth, supabaseRpc, syncGmail, worker } from '../server/grabGmail'
+import { appOrigin, disconnectGmail, finishOAuth, gmailConfigured, relativeDate, startOAuth, supabaseRpc, syncGmail, worker } from '../server/grabGmail.js'
 
 const payload = z.object({
   token: z.string().min(20).max(256),

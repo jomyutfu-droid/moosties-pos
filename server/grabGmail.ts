@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { grabTextRows, maxPdfBytes, parseGrabRows } from '../src/features/grab/parseReport'
+import { grabTextRows, maxPdfBytes, parseGrabRows } from '../src/features/grab/parseReport.js'
 
 const sender = 'no-reply@grab.com'
 const scope = 'https://www.googleapis.com/auth/gmail.readonly'
