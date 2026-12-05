@@ -1,3 +1,4 @@
+import { useSessionStore } from '@/store/session'
 import { withAutoPrepCosts } from '@/domain/autoPrep'
 import type { ProductionRecipe } from '@/domain/production'
 import { supabase } from '@/lib/supabase'
@@ -60,7 +61,9 @@ async function loadReferenceData(): Promise<void> {
 
 /** ส่งออเดอร์ 1 รายการขึ้น Supabase ผ่าน RPC `submit_order` (idempotent ด้วย client_uuid) */
 async function pushOrder(order: OutboxOrder): Promise<void> {
-  const { error } = await supabase.rpc('submit_order', {
+  const { error } = await supabase.rpc('pos_sync_order', {
+    p_token: useSessionStore.getState().pinSessionToken,
+    p_created_at: order.created_at,
     p_client_uuid: order.client_uuid,
     p_branch_id: order.branch_id,
     p_user_id: order.user_id,
@@ -75,28 +78,6 @@ async function pushOrder(order: OutboxOrder): Promise<void> {
     p_stock_movements: order.stock_movements,
   })
   if (error) throw error
-
-  // RPC อาจทำงานหลังกลับมาออนไลน์หลายชั่วโมง/วัน จึงต้องคืนเวลาขายจริงจาก outbox
-  // ใช้ client_uuid ซึ่งเป็น idempotency key เพื่อให้ retry ได้อย่างปลอดภัย
-  const { error: timestampError } = await supabase
-    .from('orders')
-    .update({ created_at: order.created_at })
-    .eq('client_uuid', order.client_uuid)
-    .select('id')
-    .single()
-  if (timestampError) throw timestampError
-
-  // เลขออเดอร์อ่านง่ายตามตัวอย่างที่กำหนด: YYYYMMHHmm (เช่น 2026071730)
-  const date = new Date(order.created_at)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const orderNo = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getHours())}${pad(date.getMinutes())}`
-  const { error: orderNoError } = await supabase
-    .from('orders')
-    .update({ order_no: orderNo })
-    .eq('client_uuid', order.client_uuid)
-    .select('id')
-    .single()
-  if (orderNoError) throw orderNoError
 }
 
 export interface SyncResult {
@@ -118,6 +99,8 @@ export async function syncOutbox(): Promise<SyncResult> {
 }
 
 async function runSync(): Promise<SyncResult> {
+  if (!useSessionStore.getState().pinSessionToken) return { synced: 0, failed: 0 }
+
   // กู้ออเดอร์ที่ค้างสถานะ 'syncing' (แอปปิด/รีเฟรชกลางคัน) กลับเป็น pending
   // ไม่งั้นออเดอร์เหล่านี้จะไม่ถูกหยิบมาส่งอีกเลย — RPC เป็น idempotent จึงส่งซ้ำได้ปลอดภัย
   const stale = await db.outbox_orders.where('status').equals('syncing').toArray()

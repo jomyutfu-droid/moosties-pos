@@ -18,7 +18,8 @@ const navItems: { to: string; label: string; roles?: NavRole[] }[] = [
   { to: '/queue', label: 'คิวออเดอร์', roles: ['owner', 'manager', 'staff'] },
   { to: '/time', label: 'เวลาพนักงาน', roles: ['owner', 'manager', 'staff'] },
   { to: '/shop-budget', label: 'งบบริหารร้าน', roles: ['owner'] },
-  { to: '/reports', label: 'รายงาน / เงินสด', roles: ['owner', 'manager', 'staff'] },
+  { to: '/reports', label: 'เงินสดกะ', roles: ['manager', 'staff'] },
+  { to: '/reports', label: 'รายงาน / เงินสด', roles: ['owner'] },
   { to: '/users', label: 'ผู้ใช้', roles: ['owner'] },
   { to: '/settings', label: 'ตั้งค่า', roles: ['owner'] },
 ]
@@ -45,6 +46,7 @@ export function AppLayout() {
 
   function handleSwitchStaff() {
     clearActiveStaff()
+    queryClient.clear()
     navigate('/pin')
   }
 

@@ -22,17 +22,15 @@ export function useBillHistory(limit = 50) {
   return useQuery({
     queryKey: ['bill-history', limit],
     queryFn: async (): Promise<BillHistory[]> => {
-      const { data, error } = await supabase
-        .from('orders')
-        .select('id, order_no, status, channel, total, created_at, closed_at, user_id, note')
-        .in('status', ['paid', 'void'])
-        .order('created_at', { ascending: false })
-        .limit(limit)
+      const { data, error } = await supabase.rpc('owner_bill_history', {
+        p_token: token,
+        p_limit: limit,
+      })
       if (error) throw error
-      return (data ?? []).map((row: any) => ({
+      return ((data ?? []) as BillHistory[]).map((row) => ({
         ...row,
         total: Number(row.total ?? 0),
-      })) as BillHistory[]
+      }))
     },
     enabled: Boolean(token && role === 'owner'),
     refetchInterval: 30_000,

@@ -37,7 +37,7 @@ export const useSessionStore = create<SessionState>()(
       // ตัด pin_hash ทิ้งก่อนเก็บ — session นี้ถูก persist ลง localStorage
       setActiveStaff: (user) => set({ activeStaff: user ? { ...user, pin_hash: '' } : null }),
       setPinSessionToken: (token) => set({ pinSessionToken: token }),
-      clearActiveStaff: () => set({ activeStaff: null }),
+      clearActiveStaff: () => set({ activeStaff: null, pinSessionToken: null }),
       logout: () => set({ authUserId: null, authEmail: null, activeStaff: null, pinSessionToken: null }),
     }),
     {

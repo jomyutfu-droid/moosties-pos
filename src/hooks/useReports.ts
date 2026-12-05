@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
+import { bangkokDate } from '@/lib/dailyTea'
 import { supabase } from '@/lib/supabase'
 import { round2 } from '@/lib/money'
-import type { OrderItem, PaymentMethod } from '@/types'
+import { getPinSessionToken } from '@/hooks/useAuth'
+import type { PaymentMethod } from '@/types'
 
 export interface SalesSummary {
   orderCount: number
@@ -19,42 +21,28 @@ export interface DailySalesSummary extends SalesSummary {
   date: string
 }
 
-function startOfDayISO(date: Date): string {
-  const d = new Date(date)
-  d.setHours(0, 0, 0, 0)
-  return d.toISOString()
+function salesBounds(from: string, to = from): [string, string] {
+  return [`${from}T00:00:00+07:00`, `${to}T23:59:59.999999+07:00`]
 }
 
-function endOfDayISO(date: Date): string {
-  const d = new Date(date)
-  d.setHours(23, 59, 59, 999)
-  return d.toISOString()
+interface SalesData {
+  orders: { id: string; created_at: string; subtotal: number; discount: number; total: number; cogs_total: number }[]
+  items: { order_id: string; name_snapshot: string; qty: number; line_total: number }[]
+  payments: { order_id: string; method: PaymentMethod; amount: number; ref: string | null }[]
+}
+
+async function fetchSalesData(fromISO: string, toISO: string): Promise<SalesData> {
+  const { data, error } = await supabase.rpc('owner_sales_data', {
+    p_token: getPinSessionToken(),
+    p_from: fromISO,
+    p_to: toISO,
+  })
+  if (error) throw error
+  return data as SalesData
 }
 
 async function fetchSalesSummary(fromISO: string, toISO: string): Promise<SalesSummary> {
-  const ordersRes = await supabase
-    .from('orders')
-    .select('id, subtotal, discount, total, cogs_total')
-    .eq('status', 'paid')
-    .gte('created_at', fromISO)
-    .lte('created_at', toISO)
-  if (ordersRes.error) throw ordersRes.error
-  const orders = ordersRes.data ?? []
-  const orderIds = orders.map((o) => o.id)
-
-  let items: OrderItem[] = []
-  let paymentsData: { method: PaymentMethod; amount: number; ref: string | null }[] = []
-  if (orderIds.length) {
-    const [itemsRes, paymentsRes] = await Promise.all([
-      supabase.from('order_items').select('*').in('order_id', orderIds),
-      supabase.from('payments').select('method, amount, ref').in('order_id', orderIds),
-    ])
-    if (itemsRes.error) throw itemsRes.error
-    if (paymentsRes.error) throw paymentsRes.error
-    items = (itemsRes.data ?? []) as OrderItem[]
-    paymentsData = (paymentsRes.data ?? []) as { method: PaymentMethod; amount: number; ref: string | null }[]
-  }
-
+  const { orders, items, payments: paymentsData } = await fetchSalesData(fromISO, toISO)
   const subtotal = round2(orders.reduce((s, o) => s + (o.subtotal as number), 0))
   const discount = round2(orders.reduce((s, o) => s + (o.discount as number), 0))
   const total = round2(orders.reduce((s, o) => s + (o.total as number), 0))
@@ -102,10 +90,10 @@ async function fetchSalesSummary(fromISO: string, toISO: string): Promise<SalesS
 }
 
 export function useTodaySummary() {
-  const today = new Date()
+  const today = bangkokDate()
   return useQuery({
-    queryKey: ['sales-summary', 'today', today.toDateString()],
-    queryFn: () => fetchSalesSummary(startOfDayISO(today), endOfDayISO(today)),
+    queryKey: ['sales-summary', 'today', today],
+    queryFn: () => fetchSalesSummary(...salesBounds(today)),
     refetchInterval: 60_000,
   })
 }
@@ -113,14 +101,9 @@ export function useTodaySummary() {
 export function useSalesByDateRange(from: string, to: string) {
   return useQuery({
     queryKey: ['sales-summary', 'range', from, to],
-    queryFn: () => fetchSalesSummary(startOfDayISO(new Date(from)), endOfDayISO(new Date(to))),
+    queryFn: () => fetchSalesSummary(...salesBounds(from, to)),
     enabled: !!from && !!to,
   })
-}
-
-function localDateKey(iso: string) {
-  const date = new Date(iso)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
 function emptyDailySummary(date: string): DailySalesSummary {
@@ -138,34 +121,17 @@ function emptyDailySummary(date: string): DailySalesSummary {
   }
 }
 
-/** สรุปยอดแต่ละวันจากบิลที่ชำระเงินจริง ใช้เวลา local ของเครื่อง POS */
+/** สรุปยอดแต่ละวันจากบิลที่ชำระเงินจริง ใช้เวลาร้าน Asia/Bangkok */
 async function fetchDailySalesSummary(fromISO: string, toISO: string): Promise<DailySalesSummary[]> {
-  const ordersRes = await supabase
-    .from('orders')
-    .select('id, created_at, subtotal, discount, total, cogs_total')
-    .eq('status', 'paid')
-    .gte('created_at', fromISO)
-    .lte('created_at', toISO)
-  if (ordersRes.error) throw ordersRes.error
-  const orders = ordersRes.data ?? []
-  const orderIds = orders.map((order) => order.id)
-  if (!orderIds.length) return []
-
-  const [itemsRes, paymentsRes] = await Promise.all([
-    supabase.from('order_items').select('order_id, name_snapshot, qty, line_total').in('order_id', orderIds),
-    supabase.from('payments').select('order_id, method, amount, ref').in('order_id', orderIds),
-  ])
-  if (itemsRes.error) throw itemsRes.error
-  if (paymentsRes.error) throw paymentsRes.error
-
+  const { orders, items, payments } = await fetchSalesData(fromISO, toISO)
   const itemsByOrder = new Map<string, { name_snapshot: string; qty: number; line_total: number }[]>()
-  for (const item of itemsRes.data ?? []) {
+  for (const item of items) {
     const list = itemsByOrder.get(item.order_id) ?? []
     list.push(item)
     itemsByOrder.set(item.order_id, list)
   }
   const paymentsByOrder = new Map<string, { method: PaymentMethod; amount: number; ref: string | null }[]>()
-  for (const payment of paymentsRes.data ?? []) {
+  for (const payment of payments) {
     const list = paymentsByOrder.get(payment.order_id) ?? []
     list.push(payment as { method: PaymentMethod; amount: number; ref: string | null })
     paymentsByOrder.set(payment.order_id, list)
@@ -173,7 +139,7 @@ async function fetchDailySalesSummary(fromISO: string, toISO: string): Promise<D
 
   const summaries = new Map<string, DailySalesSummary>()
   for (const order of orders) {
-    const date = localDateKey(order.created_at)
+    const date = bangkokDate(order.created_at)
     const summary = summaries.get(date) ?? emptyDailySummary(date)
     summary.orderCount += 1
     summary.subtotal = round2(summary.subtotal + Number(order.subtotal ?? 0))
@@ -214,7 +180,7 @@ async function fetchDailySalesSummary(fromISO: string, toISO: string): Promise<D
 export function useDailySalesByDateRange(from: string, to: string) {
   return useQuery({
     queryKey: ['sales-summary', 'daily', from, to],
-    queryFn: () => fetchDailySalesSummary(startOfDayISO(new Date(from)), endOfDayISO(new Date(to))),
+    queryFn: () => fetchDailySalesSummary(...salesBounds(from, to)),
     enabled: !!from && !!to,
   })
 }

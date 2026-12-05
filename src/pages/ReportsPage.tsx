@@ -27,17 +27,14 @@ import { useMarkStaffRewardsPaid, usePendingStaffRewards, useRecordGrabReward, u
 
 /** วันที่ "วันนี้" ตามเวลาเครื่อง — toISOString() ให้วันที่ UTC ซึ่งก่อน 07:00 น. ไทยจะเป็นเมื่อวาน */
 function todayStr() {
-  const d = new Date()
-  const m = `${d.getMonth() + 1}`.padStart(2, '0')
-  const day = `${d.getDate()}`.padStart(2, '0')
-  return `${d.getFullYear()}-${m}-${day}`
+  return bangkokDate()
 }
 
 export default function ReportsPage() {
   const role = useSessionStore((s) => s.activeStaff?.role)
 
   // พนักงานต้องเห็นเฉพาะเงินสดกะของตัวเอง ไม่เปิดยอดขายรวม ค่าแรง หรือ OT ของคนอื่น
-  if (role === 'staff') {
+  if (role !== 'owner') {
     return (
       <div className="p-6 space-y-6">
         <div>
@@ -628,7 +625,9 @@ export function CashSessionPanel() {
           <div className="flex justify-between font-bold border-t border-gray-200 pt-1 mt-1"><span>= ยอดที่ควรมี</span><span>{formatBahtSymbol(expected)}</span></div>
         </div>
 
+        {(activeStaff?.role === 'owner' || movements.length > 0) && (
         <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3 mb-4">
+          {activeStaff?.role === 'owner' && <>
           <h3 className="font-semibold text-sm mb-2">รับเงิน / เบิกจ่ายเงินสด</h3>
           <div className="flex gap-2 mb-3">
             <button className={`btn text-sm flex-1 ${movementType === 'cash_in' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setMovementType('cash_in')}>รับเงิน / เงินเข้า</button>
@@ -639,6 +638,7 @@ export function CashSessionPanel() {
             <div className="flex-[2] min-w-[180px]"><label className="label">เหตุผล / รายละเอียด {movementType === 'cash_out' && <span className="text-red-600">*</span>}</label><input className="input" value={movementNote} onChange={(e) => setMovementNote(e.target.value)} placeholder={movementType === 'cash_out' ? 'เช่น ซื้อหลอด/น้ำแข็ง' : 'เช่น เติมเงินทอน'} /></div>
             <button className="btn-primary" disabled={addMovement.isPending} onClick={handleMovement}>{addMovement.isPending ? 'กำลังบันทึก…' : 'บันทึกรายการ'}</button>
           </div>
+          </>}
           {movements.length > 0 && (
             <div className="mt-3 border-t border-blue-100 pt-2 space-y-1 text-xs">
               <p className="font-medium text-gray-600">รายการระหว่างกะ</p>
@@ -651,6 +651,7 @@ export function CashSessionPanel() {
             </div>
           )}
         </div>
+        )}
 
         <DailyTeaClose data={tea.data} loading={tea.isLoading} error={tea.error} enabled={closeTea} brewed={brewedTea}
           onEnabled={v => {setCloseTea(v); setConfirming(false)}} onBrewed={v => {setBrewedTea(v); setConfirming(false)}} refresh={() => void tea.refetch()} />

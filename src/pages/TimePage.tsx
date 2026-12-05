@@ -127,7 +127,7 @@ export default function TimePage() {
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
   const [selectedMonth, setSelectedMonth] = useState(getMonthInput())
   const currentMonth = getMonthInput()
-  const isManagementView = activeStaff?.role === 'owner' || activeStaff?.role === 'manager'
+  const isManagementView = activeStaff?.role === 'owner'
   const { data: myMonthLogs = [], isLoading: monthLoading, error: monthError } = useMyTimeLogsByMonth(selectedMonth)
   const { data: users = [], isLoading: usersLoading, error: usersError } = useUsers(isManagementView)
   const { from: selectedMonthFrom, to: selectedMonthTo } = getMonthRange(selectedMonth)
