@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { AppLayout } from '@/components/AppLayout'
 import { RequireAuth, RequireStaff, RequireRole, RequireSecureRole } from '@/components/guards'
@@ -21,6 +21,8 @@ import TimePage from '@/pages/TimePage'
 import CustomerDisplayPage from '@/pages/CustomerDisplayPage'
 import LoginPage from '@/pages/LoginPage'
 import { TouchKeyboard } from '@/components/TouchKeyboard'
+
+const GrabReportsPage = lazy(() => import('@/pages/GrabReportsPage'))
 
 function App() {
   useAuthListener()
@@ -84,6 +86,7 @@ function App() {
         <Route path="/toppings" element={<RequireRole roles={['owner']}><ToppingsPage /></RequireRole>} />
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/production" element={<ProductionPage />} />
+        <Route path="/grab-reports" element={<RequireSecureRole roles={['owner']}><Suspense fallback={<p className="p-6">กำลังโหลด…</p>}><GrabReportsPage /></Suspense></RequireSecureRole>} />
         <Route path="/shop-budget" element={<RequireSecureRole roles={['owner']}><ShopBudgetPage /></RequireSecureRole>} />
         <Route
           path="/reports"

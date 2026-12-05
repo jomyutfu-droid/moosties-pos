@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useSessionStore } from '@/store/session'
+import { grabReportRequest, type StoredGrabReport } from '@/features/grab/grabReports'
 import type { BudgetData, BudgetEntry } from '@/domain/shopBudget'
 
 export function useShopBudget(from: string, to: string) {
@@ -13,7 +14,13 @@ export function useShopBudget(from: string, to: string) {
   if (error) throw new Error(error.code === '23505' ? 'มีรายการของช่องทางนี้ในวันนี้แล้ว กรุณาแก้ไขรายการเดิมด้านล่าง' : error.message)
   return data
  }
- const query = useQuery({ queryKey: ['shop-budget', user, token, from, to], queryFn: async () => await request('read') as BudgetData, enabled: !!token && !!from && !!to && from <= to })
+ const query = useQuery({ queryKey: ['shop-budget', user, token, from, to], queryFn: async () => {
+  const [budget, grab] = await Promise.all([
+   request('read') as Promise<BudgetData>,
+   grabReportRequest<StoredGrabReport[]>(token, 'budget', { from, to }),
+  ])
+  return { ...budget, grabReports: grab.flatMap(r => r.report ? [{ ...r.report, reclaimAdsVat: r.reclaim_ads_vat }] : []) }
+ }, enabled: !!token && !!from && !!to && from <= to })
  const mutation = useMutation({
   mutationFn: ({ action, entry }: { action: 'save' | 'void'; entry: Partial<BudgetEntry> }) => request(action, entry),
   onSuccess: () => qc.invalidateQueries({ queryKey: ['shop-budget'] }),

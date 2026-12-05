@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { MenuAnalytics } from '@/components/MenuAnalytics'
 import { budgetPeriod, budgetToday, channelLabels, expenseLabels, summarizeBudget, type BudgetEntry, type BudgetData } from '@/domain/shopBudget'
@@ -71,18 +72,37 @@ export default function ShopBudgetPage() {
      <div className={`mt-3 rounded-xl px-4 py-3 ${summary.profit < 0 ? 'bg-red-50 text-red-800' : 'bg-green-50 text-green-900'}`}><AmountRow label="กำไร / ขาดทุนจากการดำเนินงาน" value={summary.profit} strong /><p className="text-xs mt-1">เป็นงบบริหารเบื้องต้น ยังไม่รวมรายการที่ไม่ได้บันทึก เช่น ค่าเสื่อมราคา ดอกเบี้ย และภาษีเงินได้</p></div>
     </div>
    </section>
+   {data.grabReports && data.grabReports.length > 0 && <section className="card p-4 space-y-2">
+    <div className="flex justify-between gap-3"><h2 className="text-lg font-bold">Grab จากรายงานที่ยืนยัน</h2><Link className="btn-secondary" to="/grab-reports">เปิดรายงาน</Link></div>
+    <AmountRow label="ยอดขายก่อนส่วนลด" value={summary.grabTotals.gross / 100} />
+    <AmountRow label="หัก โปรโมชันร้าน" value={-summary.grabTotals.promo / 100} />
+    <AmountRow label="รายได้จากการขายสุทธิ" value={summary.grabTotals.net / 100} strong />
+    <AmountRow label="ค่าคอมมิชชันรวม VAT" value={summary.grabTotals.commission / 100} />
+    <AmountRow label="ส่วนลดค่าจัดส่ง" value={summary.grabTotals.delivery / 100} />
+    <AmountRow label="ค่าโฆษณารวม VAT" value={summary.grabTotals.ads / 100} />
+    <AmountRow label="รายการหักอื่นสุทธิ" value={(summary.grabTotals.fees - summary.grabTotals.commission - summary.grabTotals.delivery - summary.grabTotals.ads) / 100} />
+    {summary.grabTotals.reclaimVat > 0 && <AmountRow label="VAT ค่าโฆษณาที่แยกจากค่าใช้จ่าย" value={summary.grabTotals.reclaimVat / 100} />}
+    <AmountRow label="ยอดโอนที่คาดว่าจะได้รับ" value={summary.grabTotals.payout / 100} strong />
+    {summary.grabTotals.orders > 0 && <AmountRow label="ยอดขายเฉลี่ยต่อออเดอร์" value={summary.grabTotals.gross / summary.grabTotals.orders / 100} />}
+    {summary.grabTotals.gross > 0 && <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+     {([['ค่าคอมมิชชัน', summary.grabTotals.commission], ['ค่าโฆษณา', summary.grabTotals.ads], ['โปรโมชันร้าน', summary.grabTotals.promo],
+      ['รายการหักรวม', summary.grabTotals.fees + summary.grabTotals.promo], ['เงินสุทธิที่ได้รับ', summary.grabTotals.payout]] as const)
+      .map(([label, value]) => <div key={label}><dt>{label} ต่อยอดขาย</dt><dd className="font-bold">{(100 * value / summary.grabTotals.gross).toFixed(2)}%</dd></div>)}
+    </dl>}
+   </section>}
    <MenuAnalytics from={range.from} to={range.to} />
    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
     <button className="btn-primary min-h-14" onClick={() => add('expense')}>＋ บันทึกค่าใช้จ่าย</button>
     <button className="btn-secondary min-h-14" onClick={() => add('platform')}>＋ บันทึกยอด Grab / LINE MAN</button>
    </div>
-   <p className="text-xs text-gray-500">ยอดซื้อวัตถุดิบที่ยังเหลือในสต๊อกไม่ใช่ต้นทุนขายทั้งก้อน · พร้อมเพย์และเงินสดรวมอยู่ในยอดขายหน้าร้าน · ยอดแพลตฟอร์มที่บันทึกใช้แทนยอด POS ของช่องทางและวันเดียวกัน</p>
+   <p className="text-xs text-gray-500">แยกต้นทุนวัตถุดิบกับบรรจุภัณฑ์ได้เมื่อมีข้อมูลต้นทุนแยกใน POS · ยอดซื้อวัตถุดิบที่ยังเหลือในสต๊อกไม่ใช่ต้นทุนขายทั้งก้อน · พร้อมเพย์และเงินสดรวมอยู่ในยอดขายหน้าร้าน · ยอดแพลตฟอร์มที่บันทึกใช้แทนยอด POS ของช่องทางและวันเดียวกัน</p>
    <section className="card p-4 sm:p-5"><h2 className="font-bold text-lg">รายการที่บันทึก</h2><p className="text-xs text-gray-500 mt-1 mb-3">แก้ไขหรือยกเลิกได้จากรายการเดิม เพื่อไม่ให้ยอดซ้ำ</p>
     {actionError && <p role="alert" className="text-red-700 mb-3">{actionError}</p>}
     {!data.entries.length && <p className="text-sm text-gray-400 py-4">ยังไม่มีรายการในช่วงวันที่นี้</p>}
     <div className="divide-y">{data.entries.map(e => <article key={e.id} className="py-3 space-y-2">
      <div className="flex justify-between gap-3"><div><p className="font-semibold">{e.kind === 'expense' ? expenseLabels[e.category as keyof typeof expenseLabels] : channelLabels[e.category as 'grab' | 'line_man']}</p><p className="text-xs text-gray-500">{dateLabel(e.entry_date)} · {e.kind === 'expense' ? 'ค่าใช้จ่าย' : 'ยอดขายสุทธิรายวัน'}</p></div><strong className="whitespace-nowrap">{baht(Number(e.amount))}</strong></div>
      {e.kind === 'platform' && <p className="text-xs text-gray-600">ค่าธรรมเนียม {baht(Number(e.fees))} · ต้นทุน {e.cogs == null ? (e.category === 'grab' ? 'ใช้ยอด POS (ต้องตรวจความครบถ้วน)' : 'ยังไม่ระบุ') : baht(Number(e.cogs))}</p>}
+     {e.category === 'grab' && data.grabReports?.some(r => r.saleDate === e.entry_date) && <p className="text-amber-800 text-sm">มี PDF ที่ยืนยันแล้ว งบบริหารใช้ยอด PDF สำหรับวันนี้</p>}
      {e.note && <p className="text-sm break-words text-gray-600">{e.note}</p>}
      <div className="flex flex-wrap gap-2"><button className="btn-secondary text-sm" onClick={() => { setActionError(''); setEditor(e) }}>แก้ไข</button>{e.has_receipt && <button className="btn-secondary text-sm" onClick={() => void showReceipt(e.id)}>ดูใบเสร็จ</button>}<button className="btn-ghost text-red-700 text-sm" disabled={report.mutation.isPending} onClick={() => void voidEntry(e)}>ยกเลิกรายการ</button></div>
     </article>)}</div>
