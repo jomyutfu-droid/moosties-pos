@@ -1,3 +1,5 @@
+import { StaffIncidentPanel } from '@/components/StaffIncidentPanel'
+import { useStaffIncidents } from '@/hooks/useStaffIncidents'
 import { DailyTeaClose } from '@/components/inventory/DailyTeaClose'
 import { useDailyTea } from '@/hooks/useDailyTea'
 import { bangkokDate, teaPreview } from '@/lib/dailyTea'
@@ -689,6 +691,8 @@ function StaffRewardsPanel() {
   const isOwner = useSessionStore((s) => s.activeStaff?.role === 'owner')
   const ownerId = useSessionStore((s) => s.activeStaff?.id)
   const weekly = getWeeklyRange()
+  const incidentQuery = useStaffIncidents(isOwner)
+  const incidents = incidentQuery.data ?? []
   const { data: users = [], isLoading: usersLoading, error: usersError } = useUsers(isOwner)
   const { data: settings } = useSettings()
   const { data: weeklyLogs = [], isLoading: workDaysLoading, error: workDaysError } = useTimeLogsByRange(weekly.from, weekly.to, isOwner)
@@ -716,6 +720,7 @@ function StaffRewardsPanel() {
     closingOt: number
     bonusTotal: number
     total: number
+    deduction: number
     pendingBonus: number
     dailyDetails: Map<string, {
       date: string
@@ -742,6 +747,7 @@ function StaffRewardsPanel() {
       closingOt: 0,
       bonusTotal: 0,
       total: 0,
+      deduction: 0,
       pendingBonus: 0,
       dailyDetails: new Map(),
     }
@@ -797,11 +803,16 @@ function StaffRewardsPanel() {
     if (reward.status === 'approved') current.pendingBonus += reward.amount
   }
 
+  for (const i of incidents) {
+    if (i.status === "approved" && i.payout_week === weekly.from) {
+      getSummary(i.user_id, users.find(u => u.id === i.user_id)?.name ?? i.user_id).deduction += i.deduction
+    }
+  }
   for (const current of summaries.values()) {
     current.workDays = current.workDates.size
     current.dailyWage = current.workDays * DAILY_WAGE
     current.bonusTotal = current.grab + current.salesVolume + current.closingOt
-    current.total = current.dailyWage + current.bonusTotal
+    current.total = current.dailyWage + current.bonusTotal - current.deduction
     for (const detail of current.dailyDetails.values()) {
       detail.total = detail.dailyWage + detail.grab + detail.salesVolume + detail.closingOt
     }
@@ -857,6 +868,7 @@ function StaffRewardsPanel() {
         <span className="text-xs rounded-full bg-purple-100 text-purple-800 px-2 py-1">Owner เท่านั้น</span>
       </div>
 
+      <StaffIncidentPanel users={users} incidents={incidents} week={weekly.from} loading={incidentQuery.isLoading} error={incidentQuery.error} />
       <div className="rounded-xl border border-purple-100 bg-purple-50/50 p-3 space-y-3">
         <div>
           <h3 className="font-semibold text-sm">โบนัสคอมเมนต์ชื่นชม GrabFood (บันทึกด้วยมือ)</h3>
@@ -893,15 +905,16 @@ function StaffRewardsPanel() {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div>
             <h3 className="font-semibold text-sm">ยอดที่ต้องจ่ายรายคน</h3>
-            <p className="text-xs text-gray-500">ค่าแรงพื้นฐานรวมกับโบนัสและ OT ที่อนุมัติแล้ว</p>
+            <p className="text-xs text-gray-500">ค่าแรงพื้นฐานรวมกับโบนัสและ OT หักค่าเสียหายที่อนุมัติแล้ว</p>
           </div>
-          <button className="btn-secondary text-xs" disabled={markPaid.isPending} onClick={() => handleMarkPaid()}>บันทึกจ่ายโบนัส/OT ทั้งหมด</button>
+          <button className="btn-secondary text-xs" disabled={markPaid.isPending || incidentQuery.isLoading || incidentQuery.isError} onClick={() => handleMarkPaid()}>บันทึกจ่ายโบนัส/OT ทั้งหมด</button>
         </div>
         {(workDaysLoading || weeklyLoading) && <p className="text-sm text-gray-400">กำลังคำนวณยอด…</p>}
         {workDaysError && <p className="text-sm text-red-600">{explainSupabaseError(workDaysError, 'โหลดวันทำงานไม่สำเร็จ')}</p>}
         {weeklyError && <p className="text-sm text-red-600">{explainSupabaseError(weeklyError, 'โหลดสรุปโบนัสไม่สำเร็จ')}</p>}
         {!workDaysLoading && !weeklyLoading && summaryRows.length === 0 && <p className="text-sm text-gray-400">สัปดาห์นี้ยังไม่มีวันทำงาน โบนัส หรือ OT</p>}
-        {summaryRows.length > 0 && (
+        {incidentQuery.isError && <p className="text-sm text-red-700">ไม่สามารถยืนยันยอดหักได้ กรุณาโหลดข้อมูลใหม่ก่อนจ่ายค่าแรง</p>}
+        {!incidentQuery.isLoading && !incidentQuery.isError && summaryRows.length > 0 && (
           <>
           <div className="space-y-3 md:hidden">
             {summaryRows.map((summary) => (
@@ -917,6 +930,7 @@ function StaffRewardsPanel() {
                   <span>Grab: {formatBahtSymbol(summary.grab)}</span>
                   <span>โบนัสยอดขายทุก 25 แก้ว: {formatBahtSymbol(summary.salesVolume)}</span>
                   <span>OT ปิดร้าน: {formatBahtSymbol(summary.closingOt)}</span>
+                  <span>หักค่าเสียหายที่อนุมัติ: {formatBahtSymbol(summary.deduction)}</span>
                 </div>
                 <div className="mt-3 border-t border-gray-100 pt-2 space-y-2">
                   <p className="text-xs font-semibold text-gray-700">รายละเอียดรายวัน</p>
@@ -937,7 +951,7 @@ function StaffRewardsPanel() {
                 </div>
                 <div className="flex items-center justify-between mt-2 text-xs">
                   <span>{summary.pendingBonus > 0 ? 'โบนัส/OT รอจ่าย' : 'พร้อมจ่าย'}</span>
-                  {summary.pendingBonus > 0 && <button className="btn-secondary text-xs py-1" disabled={markPaid.isPending} onClick={() => handleMarkPaid(summary.userId)}>บันทึกจ่าย</button>}
+                  {summary.pendingBonus > 0 && <button className="btn-secondary text-xs py-1" disabled={markPaid.isPending || incidentQuery.isLoading || incidentQuery.isError} onClick={() => handleMarkPaid(summary.userId)}>บันทึกจ่าย</button>}
                 </div>
               </div>
             ))}
@@ -953,6 +967,7 @@ function StaffRewardsPanel() {
                   <th className="p-3 font-semibold text-right">Grab</th>
                   <th className="p-3 font-semibold text-right">โบนัสยอดขายทุก 25 แก้ว</th>
                   <th className="p-3 font-semibold text-right">OT ปิดร้าน</th>
+                  <th className="p-3 font-semibold text-right">หักค่าเสียหาย</th>
                   <th className="p-3 font-semibold text-right">รวมต้องจ่าย</th>
                   <th className="p-3 font-semibold">สถานะ</th>
                 </tr>
@@ -966,8 +981,9 @@ function StaffRewardsPanel() {
                     <td className="p-3 text-right">{formatBahtSymbol(summary.grab)}</td>
                     <td className="p-3 text-right">{formatBahtSymbol(summary.salesVolume)}</td>
                     <td className="p-3 text-right">{formatBahtSymbol(summary.closingOt)}</td>
+                    <td className="p-3 text-right">{formatBahtSymbol(summary.deduction)}</td>
                     <td className="p-3 text-right font-bold text-brand-700">{formatBahtSymbol(summary.total)}</td>
-                    <td className="p-3"><div className="whitespace-nowrap">{summary.pendingBonus > 0 ? 'โบนัส/OT รอจ่าย' : 'พร้อมจ่าย'}</div>{summary.pendingBonus > 0 && <button className="btn-secondary text-xs py-1 mt-1" disabled={markPaid.isPending} onClick={() => handleMarkPaid(summary.userId)}>บันทึกจ่าย</button>}</td>
+                    <td className="p-3"><div className="whitespace-nowrap">{summary.pendingBonus > 0 ? 'โบนัส/OT รอจ่าย' : 'พร้อมจ่าย'}</div>{summary.pendingBonus > 0 && <button className="btn-secondary text-xs py-1 mt-1" disabled={markPaid.isPending || incidentQuery.isLoading || incidentQuery.isError} onClick={() => handleMarkPaid(summary.userId)}>บันทึกจ่าย</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -978,6 +994,7 @@ function StaffRewardsPanel() {
                   <td className="p-3 text-right">{formatBahtSymbol(totalGrab)}</td>
                   <td className="p-3 text-right">{formatBahtSymbol(totalSalesVolume)}</td>
                   <td className="p-3 text-right">{formatBahtSymbol(totalClosingOt)}</td>
+                  <td className="p-3 text-right">{formatBahtSymbol(summaryRows.reduce((s,r)=>s+r.deduction,0))}</td>
                   <td className="p-3 text-right text-brand-700">{formatBahtSymbol(grandTotal)}</td>
                   <td className="p-3"></td>
                 </tr>
