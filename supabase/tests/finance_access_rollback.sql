@@ -32,6 +32,8 @@ declare
   sold_at timestamptz := now() - interval '1 minute';
   report jsonb;
   queue_item jsonb;
+  own_shift uuid;
+  other_shift uuid;
 begin
   if has_table_privilege(current_user,'public.orders','SELECT,INSERT,UPDATE,DELETE')
     or has_table_privilege(current_user,'public.order_items','SELECT,INSERT,UPDATE,DELETE')
@@ -61,12 +63,27 @@ begin
     exception when insufficient_privilege then null; end;
   end loop;
 
-  foreach token in array array[staff_token, current_setting('test.finance_manager')] loop
-    begin
-      perform public.add_cash_movement(token, gen_random_uuid(), 'cash_out', 1, 'Finance test');
-      raise exception 'Non-owner cash movement access';
-    exception when insufficient_privilege then null; end;
-  end loop;
+  select id into strict own_shift from public.open_cash_session(staff_token, 100);
+  select id into strict other_shift from public.open_cash_session(current_setting('test.finance_manager'), 100);
+
+  perform public.add_cash_movement(staff_token, own_shift, 'cash_in', 25, 'Test float');
+  perform public.add_cash_movement(staff_token, own_shift, 'cash_out', 10, 'Test supplies');
+  if (select count(*) from public.get_cash_movements(staff_token, own_shift)) <> 2 then
+    raise exception 'Staff cash movements were not recorded';
+  end if;
+
+  begin
+    perform public.add_cash_movement(staff_token, other_shift, 'cash_out', 1, 'Finance test');
+    raise exception 'Cross-shift cash movement access';
+  exception when insufficient_privilege then null; end;
+
+  perform public.close_cash_session(staff_token, own_shift, 115, 'Finance test');
+  begin
+    perform public.add_cash_movement(staff_token, own_shift, 'cash_in', 1, 'Finance test');
+    raise exception 'Closed shift accepted a cash movement';
+  exception when raise_exception then
+    if sqlerrm <> 'cash session already closed' then raise; end if;
+  end;
 
   -- A staff checkout and retry do not create a duplicate or alter the original sale.
   perform public.pos_sync_order(staff_token, client_id, branch, staff_id, 'takeaway',

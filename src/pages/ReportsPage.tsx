@@ -466,6 +466,7 @@ export function CashSessionPanel() {
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<(CashCloseResult & { counted: number }) | null>(null)
 
+  const canRecordMovement = Boolean(activeStaff && session && !session.closed_at && session.user_id === activeStaff.id)
   const expected = session?.expected_cash ?? 0
   const variancePreview = round2(countedCash - expected)
 
@@ -485,7 +486,7 @@ export function CashSessionPanel() {
   }
 
   async function handleMovement() {
-    if (!session) return
+    if (!session || !canRecordMovement) return
     setError(null)
     if (movementAmount <= 0) {
       setError('กรุณาระบุจำนวนเงิน')
@@ -627,9 +628,9 @@ export function CashSessionPanel() {
           <div className="flex justify-between font-bold border-t border-gray-200 pt-1 mt-1"><span>= ยอดที่ควรมี</span><span>{formatBahtSymbol(expected)}</span></div>
         </div>
 
-        {(activeStaff?.role === 'owner' || movements.length > 0) && (
+        {(canRecordMovement || movements.length > 0) && (
         <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3 mb-4">
-          {activeStaff?.role === 'owner' && <>
+          {canRecordMovement && <>
           <h3 className="font-semibold text-sm mb-2">รับเงิน / เบิกจ่ายเงินสด</h3>
           <div className="flex gap-2 mb-3">
             <button className={`btn text-sm flex-1 ${movementType === 'cash_in' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setMovementType('cash_in')}>รับเงิน / เงินเข้า</button>
